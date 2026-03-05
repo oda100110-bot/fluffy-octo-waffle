@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<title>Ippuku Vinyl Player</title>
+
+<style>
+:root{
+  --cover-img:url('https://www.dropbox.com/scl/fi/4hzruqjww29bfky1acni7/album-preview1.png?raw=1');
+  --vinyl-img:url('https://www.dropbox.com/scl/fi/ohg2e491ykt8qs61agu3z/1771860051720.jpg?raw=1');
+  --theme:#ff4d4d;
+}
+
+html,body{
+  margin:0; height:100%; background:#050505;
+  font-family:-apple-system,BlinkMacSystemFont,Helvetica,Arial;
+  overflow:hidden;
+}
+
+.wrapper{
+  position:relative; width:100%; height:100svh;
+}
+
+/* 背景で動くYouTube */
+.yt-layer{
+  position:absolute; top:0; left:0; width:100%; height:100%; z-index:1;
+}
+#ytplayer{
+  width:100%; height:100%; border:none;
+}
+
+/* UIカード */
+.ui-layer{
+  position:absolute; top:0; left:0; width:100%; height:100%;
+  display:flex; justify-content:center; align-items:center;
+  z-index:2; pointer-events:none;
+}
+
+.card{
+  width:320px; background:rgba(0,0,0,0.6); border-radius:24px; padding:28px;
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+  text-align:center; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  pointer-events:auto; /* カード内はクリック可能 */
+}
+
+.case{
+  position:relative; width:180px; height:180px; margin:0 auto 20px;
+}
+
+/* レコード盤 */
+.vinyl{
+  position:absolute; top:5px; left:5px; width:170px; height:170px;
+  border-radius:50%; background-image:var(--vinyl-img); background-size:cover;
+  transition:transform .8s cubic-bezier(.175,.885,.32,1.275);
+  z-index:1;
+}
+
+/* ジャケット */
+.cover{
+  position:absolute; top:0; left:0; width:100%; height:100%;
+  border-radius:8px; background-image:var(--cover-img); background-size:cover;
+  z-index:2; pointer-events:none;
+}
+
+/* 再生中の回転アニメーション */
+.is-playing .vinyl{
+  transform:translateX(65px) rotate(360deg);
+  animation:spin 3s linear infinite 0.8s;
+}
+
+@keyframes spin{
+  from{transform:translateX(65px) rotate(0deg)}
+  to{transform:translateX(65px) rotate(360deg)}
+}
+
+.title{ color:white; font-size:18px; margin-bottom:4px; }
+.artist{ color:#aaa; font-size:12px; margin-bottom:14px; }
+
+/* コントロール */
+.btn{
+  padding:12px 32px; border-radius:30px; border:1px solid rgba(255,255,255,0.4);
+  background:transparent; color:white; font-size:12px; cursor:pointer;
+  transition:0.3s; -webkit-tap-highlight-color:transparent;
+}
+.btn:disabled{ opacity:0.4; }
+.btn.active{ background:var(--theme); border-color:var(--theme); }
+
+.progress{ margin-top:14px; display:flex; align-items:center; gap:8px; }
+.bar{ flex:1; height:10px; background:rgba(255,255,255,0.15); border-radius:8px; cursor:pointer; position:relative; }
+.fill{ height:100%; width:0%; background:var(--theme); border-radius:8px; }
+.time{ font-size:10px; color:#aaa; min-width:30px; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+
+<body>
+<div class="wrapper" id="mainWrapper">
+  <div class="yt-layer"><div id="ytplayer"></div></div>
+  <div class="ui-layer">
+    <div class="card">
+      <div class="case">
+        <div class="vinyl"></div>
+        <div class="cover"></div>
+      </div>
+      <div class="title">Album Preview 1</div>
+      <div class="artist">Izumi Wada</div>
+      <div class="controls">
+        <div class="progress">
+          <div id="current" class="time">0:00</div>
+          <div id="bar" class="bar"><div id="fill" class="fill"></div></div>
+          <div id="duration" class="time">0:00</div>
+        </div>
+        <button id="playBtn" class="btn" disabled>LOADING...</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 1. APIを読み込む
+var tag = document.createElement('script');
+tag.src = "https://www.youtube.com/iframe_api";
+var firstScriptTag = document.getElementsByTagName('script')[0];
+firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+let player;
+let timer;
+
+// 2. APIの準備ができたら呼ばれる関数
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('ytplayer', {
+    videoId: 'CuhnKlxleOA',
+    playerVars: {
+      'playsinline': 1,
+      'controls': 0,
+      'rel': 0,
+      'modestbranding': 1,
+      'origin': window.location.origin
+    },
+    events: {
+      'onReady': (event) => {
+        const btn = document.getElementById('playBtn');
+        btn.disabled = false;
+        btn.innerText = "PLAY";
+      },
+      'onStateChange': (event) => {
+        const wrapper = document.getElementById('mainWrapper');
+        const btn = document.getElementById('playBtn');
+        if (event.data == YT.PlayerState.PLAYING) {
+          wrapper.classList.add('is-playing');
+          btn.classList.add('active');
+          btn.innerText = "PAUSE";
+          updateProgress();
+        } else {
+          wrapper.classList.remove('is-playing');
+          btn.classList.remove('active');
+          btn.innerText = "PLAY";
+          clearInterval(timer);
+        }
+      }
+    }
+  });
+}
+
+// 3. 再生ボタンのクリック処理
+document.getElementById('playBtn').onclick = () => {
+  if (!player) return;
+  if (player.getPlayerState() == YT.PlayerState.PLAYING) {
+    player.pauseVideo();
+  } else {
+    player.playVideo();
+  }
+};
+
+// 4. シークバーのクリック処理
+document.getElementById('bar').onclick = (e) => {
+  if (!player) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pos = (e.clientX - rect.left) / rect.width;
+  player.seekTo(player.getDuration() * pos, true);
+};
+
+// 5. プログレス更新
+function updateProgress() {
+  clearInterval(timer);
+  const fill = document.getElementById('fill');
+  const curText = document.getElementById('current');
+  const durText = document.getElementById('duration');
+  
+  timer = setInterval(() => {
+    const cur = player.getCurrentTime();
+    const dur = player.getDuration();
+    fill.style.width = (cur / dur * 100) + "%";
+    curText.innerText = formatTime(cur);
+    durText.innerText = formatTime(dur);
+  }, 300);
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return m + ":" + (sec < 10 ? "0" + sec : sec);
+}
+</script>
+</body>
+</html>
